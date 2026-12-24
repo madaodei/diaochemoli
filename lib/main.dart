@@ -461,8 +461,6 @@ class Pt {
   Pt operator +(Pt o) => Pt(x + o.x, y + o.y);
 }
 
-enum WorkMode { main, jib, tower } // 主臂 / 主臂+副臂 / 主臂+塔臂
-
 const double kCanvasBottomMargin = 86; // 画布底部留给跨距尺寸线与车尾标注
 
 class Obstacle {
@@ -484,7 +482,6 @@ class CraneHomePage extends StatefulWidget {
 
 class _CraneHomePageState extends State<CraneHomePage> {
   int tonnage = 12;
-  WorkMode mode = WorkMode.main;
   double boomLen = 22.6; // 主臂长度（m，默认取 JPC120G 表一列）
   double boomAngle = 65; // 主臂角度（°）
   double pivotDist = 0; // 绞轴距离（m，距回转中心）
@@ -507,20 +504,8 @@ class _CraneHomePageState extends State<CraneHomePage> {
     return pivot + Pt(boomLen * math.cos(rad), boomLen * math.sin(rad));
   }
 
-  /// 吊钩点：副臂/塔臂只做几何推演，吊钩在副臂/塔臂末端正下方。
-  Pt get hookPoint {
-    final tip = boomTip;
-    switch (mode) {
-      case WorkMode.main:
-        return tip;
-      case WorkMode.jib:
-        final rad = (boomAngle - 15) * math.pi / 180; // 副臂与主臂夹角示意
-        return tip + Pt(7 * math.cos(rad), 7 * math.sin(rad));
-      case WorkMode.tower:
-        final rad = 30 * math.pi / 180; // 塔臂副臂仰角示意
-        return tip + Pt(6 * math.cos(rad), 6 * math.sin(rad));
-    }
-  }
+  /// 吊钩点：固定主臂工况，吊钩在主臂臂端正下方。
+  Pt get hookPoint => boomTip;
 
   double get workRadius => hookPoint.x;
   double get liftHeight => hookPoint.y;
@@ -619,98 +604,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
           // 坐标网格侧视图（可拖臂端）
           _buildCanvas(),
           const SizedBox(height: 8),
-          const Text('工况', style: TextStyle(fontWeight: FontWeight.bold)),
-          Wrap(
-            spacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('主臂'),
-                selected: mode == WorkMode.main,
-                onSelected: (_) => setState(() => mode = WorkMode.main),
-              ),
-              ChoiceChip(
-                label: const Text('主臂+副臂'),
-                selected: mode == WorkMode.jib,
-                onSelected: (_) => setState(() => mode = WorkMode.jib),
-              ),
-              ChoiceChip(
-                label: const Text('主臂+塔臂'),
-                selected: mode == WorkMode.tower,
-                onSelected: (_) => setState(() => mode = WorkMode.tower),
-              ),
-            ],
-          ),
-          if (mode != WorkMode.main)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text('副臂/塔臂只做几何推演，额定起重量仍按主臂表。',
-                  style: TextStyle(color: Colors.orange, fontSize: 12)),
-            ),
-          const SizedBox(height: 12),
-          // 吨位选择（下拉列表）
-          Row(
-            children: [
-              const Text('吨位', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.black26),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: DropdownButton<int>(
-                    value: tonnage,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      for (final t in [12, 25, 50, 80, 100, 130, 200, 300])
-                        DropdownMenuItem(value: t, child: Text('$t 吨')),
-                    ],
-                    onChanged: (t) {
-                      if (t == null) return;
-                      setState(() {
-                        tonnage = t;
-                        boomLen = boomLen.clamp(minBoom, maxBoom);
-                      });
-                      // 性能表横向滚动定位到当前臂长列附近
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (!_tableScroll.hasClients) return;
-                        final target = (_nearestCol() - 2) * 52.0;
-                        _tableScroll.jumpTo(target.clamp(
-                            0.0, _tableScroll.position.maxScrollExtent));
-                      });
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // 结果仪表盘（紧跟吨位选择、性能表之前）：负载率条 + 3×2 数值卡
-          _buildDashboard(
-            ratedValue: r,
-            loadRate: loadRate,
-            verdict: verdict,
-            verdictColor: verdictColor,
-            advice: advice,
-          ),
-          const SizedBox(height: 12),
-          // 性能表区块常驻显示：各吨位显示对应车型完整表
-          Text(
-              '$tonnage 吨性能表（${chart.model} · ${chart.condition}，单位 t，— = 无额定值）',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 6),
-          _buildTable(),
-          const SizedBox(height: 4),
-          Text(
-            tonnage == 12
-                ? '来源：你提供的 JPC120G 性能表照片（原表 kg 已换算为 t）。'
-                    '此表为半伸支腿 4.4m、正侧方/正后方，无前方作业数值，支腿全伸时不能套用。'
-                : '来源：三一官网该车型单行本主臂表：${chart.source}',
-            style: const TextStyle(fontSize: 11, color: Colors.black54),
-          ),
-          const SizedBox(height: 12),
           // 参数步进器
           _stepper('主臂臂长', boomLen, 'm', 0.5, (v) => _setBoom(v, boomAngle)),
           _stepper('主臂角度', boomAngle, '°', 1, (v) => _setBoom(boomLen, v)),
@@ -742,6 +635,48 @@ class _CraneHomePageState extends State<CraneHomePage> {
             title: const Text('自动缩放'),
             value: autoZoom,
             onChanged: (v) => setState(() => autoZoom = v),
+          ),
+          const SizedBox(height: 12),
+          // 吨位选择（下拉列表）
+          Row(
+            children: [
+              const Text('吨位', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.black26),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: DropdownButton<int>(
+                    value: tonnage,
+                    isExpanded: true,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final t in [12, 25, 50, 80, 100, 130, 200, 300])
+                        DropdownMenuItem(value: t, child: Text('$t 吨')),
+                    ],
+                    onChanged: (t) {
+                      if (t == null) return;
+                      setState(() {
+                        tonnage = t;
+                        boomLen = boomLen.clamp(minBoom, maxBoom);
+                      });
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // 结果仪表盘（紧跟吨位选择）：负载率条 + 3×2 数值卡
+          _buildDashboard(
+            ratedValue: r,
+            loadRate: loadRate,
+            verdict: verdict,
+            verdictColor: verdictColor,
+            advice: advice,
           ),
           const SizedBox(height: 12),
           const Text(
@@ -994,100 +929,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
     );
   }
 
-  final ScrollController _tableScroll = ScrollController();
-
-  int _nearestCol() {
-    var best = 0;
-    for (int i = 1; i < chart.booms.length; i++) {
-      if ((chart.booms[i] - boomLen).abs() < (chart.booms[best] - boomLen).abs()) {
-        best = i;
-      }
-    }
-    return best;
-  }
-
-  /// 性能表：半径列固定在左侧，臂长列横向滚动；
-  /// 当前工况格黄色高亮，能吊当前吊物的格加粗，12 吨表底带倍率行。
-  Widget _buildTable() {
-    final c = chart;
-    int nearest(List<double> xs, double v) {
-      var best = 0;
-      for (int i = 1; i < xs.length; i++) {
-        if ((xs[i] - v).abs() < (xs[best] - v).abs()) best = i;
-      }
-      return best;
-    }
-
-    final curRow = nearest(c.radii, workRadius);
-    final curCol = _nearestCol();
-    Widget cell(String text,
-        {bool header = false, bool current = false, bool bold = false}) {
-      return Container(
-        width: 52,
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        color: current
-            ? Colors.amber.shade300
-            : header
-                ? Colors.grey.shade200
-                : null,
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: (header || bold || current) ? FontWeight.bold : null,
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 固定半径列
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            cell('半径\\臂长', header: true),
-            for (int i = 0; i < c.radii.length; i++)
-              cell(fmt(c.radii[i]), header: true, current: i == curRow),
-            if (c.reeving != null) cell('倍率', header: true),
-          ],
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            controller: _tableScroll,
-            scrollDirection: Axis.horizontal,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  for (int j = 0; j < c.booms.length; j++)
-                    cell(fmt(c.booms[j]),
-                        header: true, current: j == curCol),
-                ]),
-                for (int i = 0; i < c.radii.length; i++)
-                  Row(children: [
-                    for (int j = 0; j < c.booms.length; j++)
-                      cell(
-                        c.rows[i][j] == null ? '—' : fmt(c.rows[i][j]!),
-                        current: i == curRow && j == curCol,
-                        bold: c.rows[i][j] != null &&
-                            c.rows[i][j]! >= loadWeight,
-                      ),
-                  ]),
-                if (c.reeving != null)
-                  Row(children: [
-                    for (final v in c.reeving!) cell('$v', header: true),
-                  ]),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// 视图范围（世界坐标，单位 m）：x 从 -9 起，y 从 0 起。
   ({double xMax, double yMax}) get viewBounds {
     if (!autoZoom) {
@@ -1143,7 +984,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
                     hook: hookPoint,
                     boomLen: boomLen,
                     boomAngle: boomAngle,
-                    mode: mode,
                     obstacles: activeObstacles,
                     xMax: bounds.xMax,
                     yMax: bounds.yMax,
@@ -1212,7 +1052,6 @@ class CranePainter extends CustomPainter {
     required this.hook,
     required this.boomLen,
     required this.boomAngle,
-    required this.mode,
     required this.obstacles,
     required this.xMax,
     required this.yMax,
@@ -1226,7 +1065,6 @@ class CranePainter extends CustomPainter {
 
   final Pt pivot, boomTip, hook;
   final double boomLen, boomAngle, xMax, yMax;
-  final WorkMode mode;
   final List<Obstacle> obstacles;
   final bool showCoord, showTrack, showAngle, showDims, showSpacing;
   final double? clearance;
@@ -1310,16 +1148,6 @@ class CranePainter extends CustomPainter {
       ..strokeWidth = 5
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(p(pivot), p(boomTip), boomPaint);
-    // 副臂/塔臂（几何示意）
-    if (mode != WorkMode.main) {
-      canvas.drawLine(
-          p(boomTip),
-          p(hook),
-          Paint()
-            ..color = const Color(0xFFFFB74D)
-            ..strokeWidth = 3.5
-            ..strokeCap = StrokeCap.round);
-    }
     // 臂端圆点（可拖）
     canvas.drawCircle(p(boomTip), 7, Paint()..color = Colors.white);
     canvas.drawCircle(
