@@ -1,4 +1,11 @@
-// ===== 130t：徐工 QY130K（载荷表待补全）=====
+import '../models/crane.dart';
+
+/// 载荷表条目：boomLength（臂长 m）、radius（幅度 m）、capacity（额定起重量 t）
+List<double> _e(double boomLength, double radius, double capacity) =>
+    [boomLength, radius, capacity];
+
+final List<CraneModel> kCraneDatabase = [
+  // ===== 130t：徐工 QY130K（载荷表待补全）=====
   CraneModel(
     tonnage: 130,
     brand: '徐工',
