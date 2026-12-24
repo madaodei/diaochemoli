@@ -1,8 +1,21 @@
 import '../models/crane.dart';
 
-/// 载荷表条目：boomLength（臂长 m）、radius（幅度 m）、capacity（额定起重量 t）
-List<double> _e(double boomLength, double radius, double capacity) =>
-    [boomLength, radius, capacity];
+/// 载荷表条目简写：
+/// _e(臂长, 幅度, 额定起重量) 默认全伸支腿(full)、全周作业(all)
+LoadChartEntry _e(
+  double boomLength,
+  double radius,
+  double capacity, {
+  OutriggerState outrigger = OutriggerState.full,
+  LiftSector sector = LiftSector.all,
+}) =>
+    LoadChartEntry(
+      boomLength: boomLength,
+      radius: radius,
+      capacity: capacity,
+      outrigger: outrigger,
+      sector: sector,
+    );
 
 final List<CraneModel> kCraneDatabase = [
   // ===== 130t：徐工 QY130K（载荷表待补全）=====
