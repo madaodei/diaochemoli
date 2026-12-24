@@ -618,6 +618,34 @@ class _CraneHomePageState extends State<CraneHomePage> {
           const SizedBox(height: 8),
           // 坐标网格侧视图（可拖臂端）
           _buildCanvas(),
+          const SizedBox(height: 8),
+          const Text('工况', style: TextStyle(fontWeight: FontWeight.bold)),
+          Wrap(
+            spacing: 6,
+            children: [
+              ChoiceChip(
+                label: const Text('主臂'),
+                selected: mode == WorkMode.main,
+                onSelected: (_) => setState(() => mode = WorkMode.main),
+              ),
+              ChoiceChip(
+                label: const Text('主臂+副臂'),
+                selected: mode == WorkMode.jib,
+                onSelected: (_) => setState(() => mode = WorkMode.jib),
+              ),
+              ChoiceChip(
+                label: const Text('主臂+塔臂'),
+                selected: mode == WorkMode.tower,
+                onSelected: (_) => setState(() => mode = WorkMode.tower),
+              ),
+            ],
+          ),
+          if (mode != WorkMode.main)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('副臂/塔臂只做几何推演，额定起重量仍按主臂表。',
+                  style: TextStyle(color: Colors.orange, fontSize: 12)),
+            ),
           const SizedBox(height: 12),
           // 吨位选择（下拉列表）
           Row(
@@ -682,34 +710,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
                 : '来源：三一官网该车型单行本主臂表：${chart.source}',
             style: const TextStyle(fontSize: 11, color: Colors.black54),
           ),
-          const SizedBox(height: 8),
-          const Text('工况', style: TextStyle(fontWeight: FontWeight.bold)),
-          Wrap(
-            spacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('主臂'),
-                selected: mode == WorkMode.main,
-                onSelected: (_) => setState(() => mode = WorkMode.main),
-              ),
-              ChoiceChip(
-                label: const Text('主臂+副臂'),
-                selected: mode == WorkMode.jib,
-                onSelected: (_) => setState(() => mode = WorkMode.jib),
-              ),
-              ChoiceChip(
-                label: const Text('主臂+塔臂'),
-                selected: mode == WorkMode.tower,
-                onSelected: (_) => setState(() => mode = WorkMode.tower),
-              ),
-            ],
-          ),
-          if (mode != WorkMode.main)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text('副臂/塔臂只做几何推演，额定起重量仍按主臂表。',
-                  style: TextStyle(color: Colors.orange, fontSize: 12)),
-            ),
           const SizedBox(height: 12),
           // 参数步进器
           _stepper('主臂臂长', boomLen, 'm', 0.5, (v) => _setBoom(v, boomAngle)),
@@ -1156,29 +1156,32 @@ class _CraneHomePageState extends State<CraneHomePage> {
                   ),
                 ),
               ),
-              // 右上角测量结果
+              // 左上角测量结果（不拦截手势，面板下方仍可拖臂端）
               Positioned(
                 top: 6,
-                right: 6,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 262),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.88),
-                    border: Border.all(color: Colors.black26),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '测量结果\n'
-                    '起升高度 ${fmt(liftHeight)} m\n'
-                    '工作半径 ${fmt(workRadius)} m\n'
-                    '吊臂到靠车侧间距 ${clear == null ? '—' : '${fmt(clear)} m'}\n'
-                    '$spanLines',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: (clear != null && clear < 0)
-                          ? Colors.red
-                          : Colors.black87,
+                left: 6,
+                child: IgnorePointer(
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 262),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.88),
+                      border: Border.all(color: Colors.black26),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '测量结果\n'
+                      '起升高度 ${fmt(liftHeight)} m\n'
+                      '工作半径 ${fmt(workRadius)} m\n'
+                      '吊臂到靠车侧间距 ${clear == null ? '—' : '${fmt(clear)} m'}\n'
+                      '$spanLines',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: (clear != null && clear < 0)
+                            ? Colors.red
+                            : Colors.black87,
+                      ),
                     ),
                   ),
                 ),
