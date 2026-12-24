@@ -33,6 +33,15 @@ jobs:
           rm -rf test
           rm -f analysis_options.yaml
 
+      - name: Apply custom app icon
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            mkdir -p android/app/src/main/res/mipmap-$d
+            cp assets/icon/mipmap-$d/ic_launcher.png android/app/src/main/res/mipmap-$d/ic_launcher.png
+          done
+          # 去掉 flutter create 生成的自适应图标定义，否则安卓8+会优先用默认前景图、盖掉上面的图标
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+
       - name: Clean and Get dependencies
         run: |
           flutter clean
