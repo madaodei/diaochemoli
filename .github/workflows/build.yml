@@ -18,9 +18,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4.0.4
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -28,35 +25,11 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Decode keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/crane_sim.jks
-          else
-            echo "未配置 KEYSTORE_BASE64，将跳过正式签名（使用 debug 签名）"
-          fi
+      - name: Generate Android scaffold
+        run: flutter create --platforms=android --org com.yourcompany --project-name crane_sim .
 
-      - name: Create key.properties
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          if [ -n "$KEYSTORE_PASSWORD" ] && [ -f android/app/crane_sim.jks ]; then
-            cat > android/key.properties <<EOF
-          storePassword=$KEYSTORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=crane_sim.jks
-          EOF
-          fi
-
-      - name: Clean and Get dependencies
-        run: |
-          flutter clean
-          flutter pub get
+      - name: Get dependencies
+        run: flutter pub get
 
       - name: Build APK
         run: flutter build apk --release
@@ -66,4 +39,3 @@ jobs:
         with:
           name: crane-sim-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
