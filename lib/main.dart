@@ -134,12 +134,20 @@ double signedDistToSegment(Pt p, Pt a, Pt b) {
 
 enum WorkMode { main, jib, tower } // 主臂 / 主臂+副臂 / 主臂+塔臂
 
+const double kCanvasBottomMargin = 86; // 画布底部留给跨距尺寸线与车尾标注
+
 class Obstacle {
+  final String name;
   bool enabled;
   double height;
   double distance; // 近侧边缘距回转中心的水平距离（m）
-  Obstacle({required this.enabled, required this.height, required this.distance});
+  Obstacle(
+      {required this.name,
+      required this.enabled,
+      required this.height,
+      required this.distance});
   static const double width = 4; // 障碍物宽度固定 4 m
+  double get centerX => distance + width / 2; // 障碍物中心坐标（m）
 }
 
 class CraneHomePage extends StatefulWidget {
@@ -158,8 +166,8 @@ class _CraneHomePageState extends State<CraneHomePage> {
   double pivotDist = 0; // 绞轴距离（m，距回转中心）
   double pivotHeight = 2; // 绞轴高度（m）
   double loadWeight = 2; // 吊物重量（t）
-  final Obstacle obstacleA = Obstacle(enabled: true, height: 10, distance: 8);
-  final Obstacle obstacleB = Obstacle(enabled: false, height: 15, distance: 14);
+  final Obstacle obstacleA = Obstacle(name: 'A', enabled: true, height: 10, distance: 8);
+  final Obstacle obstacleB = Obstacle(name: 'B', enabled: false, height: 15, distance: 14);
   int gridSize = 50; // 网格尺寸 50/100/150/250
   bool autoZoom = true;
   // 图上标注开关
@@ -207,15 +215,9 @@ class _CraneHomePageState extends State<CraneHomePage> {
     return best;
   }
 
-  /// 跨障碍物距离：吊钩垂线越过障碍物远侧边缘的水平距离（取最不利者）。
-  double? get spanDistance {
-    double? best;
-    for (final o in activeObstacles) {
-      final d = hookPoint.x - (o.distance + Obstacle.width);
-      if (best == null || d < best) best = d;
-    }
-    return best;
-  }
+  // 跨距分两段（见图上尺寸线与测量面板）：
+  // 第一段 吊车（回转中心 0）→ 障碍物中心 o.centerX；
+  // 第二段 障碍物中心 o.centerX → 吊物（吊钩垂线 hookPoint.x），未跨过中心为负。
 
   double? get rated {
     if (tonnage != 12) return null; // 其余吨位性能表待补，不编造数字
@@ -330,6 +332,57 @@ class _CraneHomePageState extends State<CraneHomePage> {
               ],
             ),
           ],
+          const SizedBox(height: 12),
+          // 结果区（紧跟吨位选择，靠前显示）
+          Card(
+            color: verdictColor.withOpacity(0.12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(verdict,
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: verdictColor)),
+                  const SizedBox(height: 6),
+                  Text(tonnage != 12
+                      ? '额定起重量：性能表待补'
+                      : r == null
+                          ? '额定起重量：厂家表无此工况，不能外推'
+                          : '额定起重量：${fmt(r)} t'
+                              '${loadRate != null ? '　负载率：${(loadRate * 100).toStringAsFixed(0)}%' : ''}'),
+                  Text('工作半径：${fmt(workRadius)} m　起升高度：${fmt(liftHeight)} m'),
+                  const SizedBox(height: 4),
+                  Text(advice),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 性能表区块常驻显示：12 吨显示完整表，其余吨位显示待补占位
+          Text(
+              tonnage == 12
+                  ? '12 吨性能表（${frontSector ? '前方 120°' : '侧后方 240°'}，单位 t，— = 无额定值）'
+                  : '$tonnage 吨性能表',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 6),
+          if (tonnage == 12)
+            _buildTable()
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.black26),
+                borderRadius: BorderRadius.circular(8),
+                color: Colors.grey.shade100,
+              ),
+              child: Text(
+                  '$tonnage 吨性能表待补：这一档目前只做几何推演，额定起重量暂不计算。'
+                  '切回 12 吨可查看三一 STC120C4 完整性能表。'),
+            ),
           const SizedBox(height: 8),
           const Text('工况', style: TextStyle(fontWeight: FontWeight.bold)),
           Wrap(
@@ -392,42 +445,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
             value: autoZoom,
             onChanged: (v) => setState(() => autoZoom = v),
           ),
-          const Divider(),
-          // 结果区
-          Card(
-            color: verdictColor.withOpacity(0.12),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(verdict,
-                      style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: verdictColor)),
-                  const SizedBox(height: 6),
-                  Text(tonnage != 12
-                      ? '额定起重量：性能表待补'
-                      : r == null
-                          ? '额定起重量：厂家表无此工况，不能外推'
-                          : '额定起重量：${fmt(r)} t'
-                              '${loadRate != null ? '　负载率：${(loadRate * 100).toStringAsFixed(0)}%' : ''}'),
-                  Text('工作半径：${fmt(workRadius)} m　起升高度：${fmt(liftHeight)} m'),
-                  const SizedBox(height: 4),
-                  Text(advice),
-                ],
-              ),
-            ),
-          ),
-          if (tonnage == 12) ...[
-            const SizedBox(height: 12),
-            Text(
-                '12 吨性能表（${frontSector ? '前方 120°' : '侧后方 240°'}，单位 t，— = 无额定值）',
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            _buildTable(),
-          ],
           const SizedBox(height: 12),
           const Text(
             '安全提示：12 吨表为代表车型三一 STC120C4（支腿全伸、配重 0.64 t），'
@@ -581,7 +598,13 @@ class _CraneHomePageState extends State<CraneHomePage> {
   Widget _buildCanvas() {
     final bounds = viewBounds;
     final clear = clearance;
-    final span = spanDistance;
+    // 跨距两段：吊车（0）→ 障碍物中心 → 吊物（吊钩垂线坐标）
+    final spanLines = activeObstacles.isEmpty
+        ? '跨距 —'
+        : activeObstacles
+            .map((o) => '跨距${o.name} 吊车→中心 ${fmt(o.centerX)} m；'
+                '中心→吊物 ${fmt(hookPoint.x - o.centerX)} m')
+            .join('\n');
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: Colors.black26),
@@ -590,12 +613,12 @@ class _CraneHomePageState extends State<CraneHomePage> {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final size = Size(constraints.maxWidth, 340);
-          final scale = math.min(
-              size.width / (bounds.xMax + 9), size.height / bounds.yMax);
+          final size = Size(constraints.maxWidth, 392);
+          final scale = math.min(size.width / (bounds.xMax + 9),
+              (size.height - kCanvasBottomMargin) / bounds.yMax);
           Pt toWorld(Offset local) {
             final x = local.dx / scale - 9;
-            final y = (size.height - local.dy) / scale;
+            final y = (size.height - kCanvasBottomMargin - local.dy) / scale;
             return Pt(x, y);
           }
 
@@ -630,6 +653,7 @@ class _CraneHomePageState extends State<CraneHomePage> {
                 top: 6,
                 right: 6,
                 child: Container(
+                  constraints: const BoxConstraints(maxWidth: 262),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.88),
@@ -641,9 +665,9 @@ class _CraneHomePageState extends State<CraneHomePage> {
                     '起升高度 ${fmt(liftHeight)} m\n'
                     '工作半径 ${fmt(workRadius)} m\n'
                     '吊臂到障碍物间距 ${clear == null ? '—' : '${fmt(clear)} m'}\n'
-                    '跨障碍物距离 ${span == null ? '—' : '${fmt(span)} m'}',
+                    '$spanLines',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 11.5,
                       color: (clear != null && clear < 0)
                           ? Colors.red
                           : Colors.black87,
@@ -698,8 +722,10 @@ class CranePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = math.min(size.width / (xMax + 9), size.height / yMax);
-    Offset p(Pt w) => Offset((w.x + 9) * scale, size.height - w.y * scale);
+    final scale = math.min(
+        size.width / (xMax + 9), (size.height - kCanvasBottomMargin) / yMax);
+    Offset p(Pt w) => Offset(
+        (w.x + 9) * scale, size.height - kCanvasBottomMargin - w.y * scale);
 
     final gridPaint = Paint()
       ..color = Colors.blueGrey.withOpacity(0.18)
@@ -735,7 +761,23 @@ class CranePainter extends CustomPainter {
         _text(canvas, '高 ${o.height.toStringAsFixed(1)}m',
             p(Pt(o.distance, o.height)) + const Offset(2, -14), 10);
         _text(canvas, '距 ${o.distance.toStringAsFixed(1)}m',
-            p(Pt(o.distance, 0)) + const Offset(2, 2), 10);
+            p(Pt(o.distance, 0)) + const Offset(2, -14), 10);
+      }
+      if (showSpacing) {
+        // 障碍物中心线（虚线）+ 中心坐标标记
+        final centerPaint = Paint()
+          ..color = Colors.purple.shade700
+          ..strokeWidth = 1.2;
+        for (double y = 0; y < o.height; y += 0.9) {
+          canvas.drawLine(p(Pt(o.centerX, y)),
+              p(Pt(o.centerX, math.min(y + 0.5, o.height))), centerPaint);
+        }
+        _text(
+            canvas,
+            '${o.name}中心 ${o.centerX.toStringAsFixed(1)}',
+            p(Pt(o.centerX, o.height)) + const Offset(-22, -28),
+            10,
+            color: Colors.purple.shade700);
       }
     }
 
@@ -827,11 +869,58 @@ class CranePainter extends CustomPainter {
         color: clearance! < 0 ? Colors.red : Colors.green.shade800,
       );
     }
+    // 跨距两段尺寸线（随「间距」开关）：吊车(0) → 障碍物中心 → 吊物(吊钩垂线)
+    final groundY = p(const Pt(0, 0)).dy;
+    if (showSpacing) {
+      final rowColors = [Colors.purple.shade700, Colors.blue.shade800];
+      for (int i = 0; i < obstacles.length; i++) {
+        final o = obstacles[i];
+        final color = rowColors[i % rowColors.length];
+        final rowY = groundY + 24 + i * 26;
+        final x0 = p(const Pt(0, 0)).dx;
+        final xc = p(Pt(o.centerX, 0)).dx;
+        final xh = p(Pt(hook.x, 0)).dx;
+        final linePaint = Paint()
+          ..color = color
+          ..strokeWidth = 1.4;
+        final extPaint = Paint()
+          ..color = color.withOpacity(0.45)
+          ..strokeWidth = 1;
+        // 引出线：回转中心 / 障碍物中心 / 吊钩垂线
+        for (final x in [x0, xc, xh]) {
+          canvas.drawLine(Offset(x, groundY + 3), Offset(x, rowY + 4), extPaint);
+        }
+        // 第一段 吊车→中心，第二段 中心→吊物（未跨过中心时第二段反向、标红）
+        canvas.drawLine(Offset(x0, rowY), Offset(xc, rowY), linePaint);
+        final seg2 = hook.x - o.centerX;
+        canvas.drawLine(
+            Offset(xc, rowY),
+            Offset(xh, rowY),
+            Paint()
+              ..color = seg2 < 0 ? Colors.red : color
+              ..strokeWidth = 1.4);
+        for (final x in [x0, xc, xh]) {
+          canvas.drawLine(Offset(x, rowY - 4), Offset(x, rowY + 4), linePaint);
+        }
+        String n(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
+        _text(canvas, '跨距${o.name}', Offset(4, rowY - 6), 10, color: color);
+        final label1 = '①0→${n(o.centerX)}：${n(o.centerX)}m';
+        final label2 = '②${n(o.centerX)}→${n(hook.x)}：${n(seg2)}m';
+        var lx1 = math.max(42.0, (x0 + xc) / 2 - 38);
+        var lx2 = math.max(lx1 + 84, (xc + xh) / 2 - 38);
+        lx2 = math.min(lx2, size.width - 92);
+        lx1 = math.min(lx1, lx2 - 84);
+        _text(canvas, label1, Offset(lx1, rowY - 14), 10, color: color);
+        _text(canvas, label2, Offset(lx2, rowY - 14), 10,
+            color: seg2 < 0 ? Colors.red : color);
+      }
+    }
     // 车尾尺寸标注（常驻）：车尾距回转中心 2 m
-    final dimY = -0.9;
-    canvas.drawLine(p(Pt(0, dimY)), p(Pt(2, dimY)),
-        Paint()..color = Colors.black54);
-    _text(canvas, '车尾距回转中心 2m', p(const Pt(0, -0.9)) + const Offset(-8, 3), 10);
+    final tailY = groundY + 76;
+    canvas.drawLine(Offset(p(const Pt(0, 0)).dx, tailY),
+        Offset(p(const Pt(2, 0)).dx, tailY), Paint()..color = Colors.black54);
+    _text(canvas, '车尾距回转中心 2m',
+        Offset(p(const Pt(2, 0)).dx + 4, tailY - 6), 10);
   }
 
   /// 车身：驾驶室在左、车尾在右，车尾距回转中心 2 m。
