@@ -28,11 +28,33 @@ jobs:
       - name: Generate Android scaffold
         run: flutter create --platforms=android --org com.yourcompany --project-name crane_sim .
 
-      - name: Get dependencies
-        run: flutter pub get
+      - name: Configure Gradle mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/mirror.gradle
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url 'https://maven.aliyun.com/repository/public' }
+                      google()
+                      mavenCentral()
+                  }
+              }
+              repositories {
+                  maven { url 'https://maven.aliyun.com/repository/public' }
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
 
-      - name: Build APK
-        run: flutter build apk --release
+      - name: Clean and Get dependencies
+        run: |
+          flutter clean
+          flutter pub get
+
+      - name: Build APK with verbose log
+        run: flutter build apk --release --verbose
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
