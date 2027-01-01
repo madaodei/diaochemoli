@@ -488,8 +488,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
   double pivotHeight = 2; // 绞轴高度（m）
   double loadWeight = 2; // 吊物重量（t）
   final Obstacle obstacle = Obstacle(enabled: true, height: 10, distance: 8);
-  int gridSize = 50; // 网格尺寸 50/100/150/250
-  bool autoZoom = true;
   // 图上标注开关
   bool showCoord = true, showTrack = true, showAngle = true;
   bool showDims = true, showSpacing = true;
@@ -590,8 +588,8 @@ class _CraneHomePageState extends State<CraneHomePage> {
         padding: const EdgeInsets.all(12),
         children: [
           // 标注开关
-          Wrap(
-            spacing: 6,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _toggleChip('坐标', showCoord, (v) => setState(() => showCoord = v)),
               _toggleChip('轨迹', showTrack, (v) => setState(() => showTrack = v)),
@@ -615,27 +613,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
               (v) => setState(() => loadWeight = v.clamp(0.1, 300))),
           _obstacleControls(obstacle),
           const SizedBox(height: 4),
-          Row(
-            children: [
-              const Text('网格尺寸', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(width: 8),
-              for (final g in [50, 100, 150, 250])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text('$g'),
-                    selected: gridSize == g,
-                    onSelected: (_) => setState(() => gridSize = g),
-                  ),
-                ),
-            ],
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('自动缩放'),
-            value: autoZoom,
-            onChanged: (v) => setState(() => autoZoom = v),
-          ),
           const SizedBox(height: 12),
           // 吨位选择（下拉列表）
           Row(
@@ -677,15 +654,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
             verdict: verdict,
             verdictColor: verdictColor,
             advice: advice,
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            '安全提示：12 吨为 JPC120G 半伸支腿 4.4m、正侧方/正后方表（无前方数值，'
-            '全伸支腿不能套用）；25–300 吨为三一对应车型主臂表（支腿全伸 100%、'
-            '360°、最大配重），代表车型与实际车辆可能不同。数值含吊钩吊具重量，'
-            '正式作业以本车铭牌/厂家性能表和力矩限制器为准；'
-            '本推演未考虑吊臂挠度、风载与地面沉降。',
-            style: TextStyle(fontSize: 12, color: Colors.black54),
           ),
         ],
       ),
@@ -864,9 +832,13 @@ class _CraneHomePageState extends State<CraneHomePage> {
 
   Widget _toggleChip(String label, bool value, ValueChanged<bool> onChanged) {
     return FilterChip(
-      label: Text(label),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
       selected: value,
       onSelected: onChanged,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
     );
   }
 
@@ -931,9 +903,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
 
   /// 视图范围（世界坐标，单位 m）：x 从 -9 起，y 从 0 起。
   ({double xMax, double yMax}) get viewBounds {
-    if (!autoZoom) {
-      return (xMax: gridSize - 9.0, yMax: gridSize * 0.75);
-    }
     var xMax = math.max(hookPoint.x, boomTip.x) + 6;
     var yMax = math.max(hookPoint.y, boomTip.y) + 5;
     for (final o in activeObstacles) {
@@ -1095,6 +1064,29 @@ class CranePainter extends CustomPainter {
         Paint()
           ..color = Colors.black54
           ..strokeWidth = 1.5);
+
+    // 高度/半径虚线（吊小二式）：臂端水平虚线到左轴标高、垂直虚线到地面标半径
+    if (showCoord) {
+      final dashPaint = Paint()
+        ..color = const Color(0xFF1E88E5)
+        ..strokeWidth = 1.1;
+      void dashed(Offset a, Offset b) {
+        final len = (b - a).distance;
+        if (len < 1) return;
+        final dir = (b - a) / len;
+        for (double d = 0; d < len; d += 7) {
+          canvas.drawLine(a + dir * d, a + dir * math.min(d + 4, len), dashPaint);
+        }
+      }
+      dashed(p(Pt(-9, boomTip.y)), p(boomTip));
+      dashed(p(boomTip), p(Pt(boomTip.x, 0)));
+      _text(canvas, boomTip.y.toStringAsFixed(1),
+          p(Pt(-9, boomTip.y)) + const Offset(2, -13), 10,
+          color: const Color(0xFF1E88E5));
+      _text(canvas, boomTip.x.toStringAsFixed(1),
+          p(Pt(boomTip.x, 0)) + const Offset(-8, 3), 10,
+          color: const Color(0xFF1E88E5));
+    }
 
     // 障碍物
     for (final o in obstacles) {
@@ -1320,39 +1312,57 @@ class CranePainter extends CustomPainter {
 
   /// 车身：驾驶室在左、车尾在右，车尾距回转中心 2 m。
   void _drawTruck(Canvas canvas, Offset Function(Pt) p) {
-    final body = Paint()..color = Colors.grey.shade700;
-    // 底盘：x -6.4 ~ 2（车尾）
-    canvas.drawRect(
-        Rect.fromPoints(p(const Pt(-6.4, 1.15)), p(const Pt(2, 0.55))), body);
-    // 驾驶室（左侧）
-    canvas.drawRect(
-        Rect.fromPoints(p(const Pt(-6.4, 2.6)), p(const Pt(-4.4, 1.15))),
-        Paint()..color = Colors.blueGrey.shade500);
-    canvas.drawRect(
-        Rect.fromPoints(p(const Pt(-6.2, 2.45)), p(const Pt(-5.2, 1.7))),
-        Paint()..color = Colors.lightBlue.shade100);
-    // 转台与配重（配重在吊臂反侧，贴近车尾一端上方示意）
-    canvas.drawRect(
-        Rect.fromPoints(p(Pt(pivot.x - 1.1, pivot.y)), p(Pt(pivot.x + 0.7, 1.15))),
-        Paint()..color = Colors.orange.shade800);
-    canvas.drawRect(
-        Rect.fromPoints(p(const Pt(1.15, 2.5)), p(const Pt(2, 1.15))),
-        Paint()..color = Colors.grey.shade900);
-    // 车轮
-    for (final wx in [-5.4, -3.2, 0.4, 1.5]) {
-      canvas.drawCircle(p(Pt(wx, 0.5)), 0.5 * _scaleOf(p), Paint()..color = Colors.black87);
-      canvas.drawCircle(p(Pt(wx, 0.5)), 0.22 * _scaleOf(p), Paint()..color = Colors.grey.shade400);
+    final sc = _scaleOf(p);
+    RRect rr(double x1, double y1, double x2, double y2, double r) =>
+        RRect.fromRectAndRadius(
+            Rect.fromPoints(p(Pt(x1, y1)), p(Pt(x2, y2))), Radius.circular(r));
+    // 支腿（先画，在车身下）
+    for (final ox in [-3.8, 1.3]) {
+      canvas.drawLine(p(Pt(ox, 1.0)), p(Pt(ox, 0.12)),
+          Paint()..color = Colors.grey.shade800..strokeWidth = 3.5..strokeCap = StrokeCap.round);
+      canvas.drawRRect(rr(ox - 0.45, 0.22, ox + 0.45, 0.02, 2),
+          Paint()..color = Colors.grey.shade800);
     }
-    // 支腿
-    for (final ox in [-3.6, 1.2]) {
-      canvas.drawLine(p(Pt(ox, 0.9)), p(Pt(ox, 0.08)),
-          Paint()
-            ..color = Colors.black54
-            ..strokeWidth = 3);
-      canvas.drawLine(p(Pt(ox - 0.35, 0.08)), p(Pt(ox + 0.35, 0.08)),
-          Paint()
-            ..color = Colors.black54
-            ..strokeWidth = 3);
+    // 底盘（黄）
+    canvas.drawRRect(rr(-6.6, 1.35, 2.0, 0.75, 3),
+        Paint()..color = const Color(0xFFF9A825));
+    canvas.drawRRect(rr(-6.6, 1.35, 2.0, 0.75, 3),
+        Paint()..color = Colors.black45..style = PaintingStyle.stroke..strokeWidth = 1);
+    // 驾驶室（左，黄+大玻璃+保险杠）
+    final cab = Path()
+      ..moveTo(p(const Pt(-6.6, 1.35)).dx, p(const Pt(-6.6, 1.35)).dy)
+      ..lineTo(p(const Pt(-6.6, 2.75)).dx, p(const Pt(-6.6, 2.75)).dy)
+      ..lineTo(p(const Pt(-5.1, 2.75)).dx, p(const Pt(-5.1, 2.75)).dy)
+      ..lineTo(p(const Pt(-4.55, 1.9)).dx, p(const Pt(-4.55, 1.9)).dy)
+      ..lineTo(p(const Pt(-4.55, 1.35)).dx, p(const Pt(-4.55, 1.35)).dy)
+      ..close();
+    canvas.drawPath(cab, Paint()..color = const Color(0xFFF9A825));
+    canvas.drawPath(cab,
+        Paint()..color = Colors.black45..style = PaintingStyle.stroke..strokeWidth = 1);
+    canvas.drawRRect(rr(-6.4, 2.6, -5.25, 1.95, 3),
+        Paint()..color = const Color(0xFFB3E5FC));
+    canvas.drawRect(Rect.fromPoints(p(const Pt(-6.75, 1.15)), p(const Pt(-6.45, 0.7))),
+        Paint()..color = Colors.grey.shade700);
+    // 上车转台 + 配重（右端，车尾 2m 内）
+    canvas.drawRRect(rr(pivot.x - 1.2, pivot.y + 0.15, pivot.x + 0.85, 1.35, 4),
+        Paint()..color = const Color(0xFFEF6C00));
+    canvas.drawRRect(rr(1.2, 2.7, 2.0, 1.35, 4),
+        Paint()..color = Colors.grey.shade800);
+    for (int i = 0; i < 3; i++) {
+      final y = 1.65 + i * 0.35;
+      canvas.drawLine(p(Pt(1.28, y)), p(Pt(1.92, y)),
+          Paint()..color = Colors.grey.shade500..strokeWidth = 1.4);
+    }
+    // 绞轴
+    canvas.drawCircle(p(pivot), math.max(3.0, 0.16 * sc),
+        Paint()..color = Colors.grey.shade900);
+    canvas.drawCircle(p(pivot), math.max(1.4, 0.07 * sc),
+        Paint()..color = Colors.white);
+    // 车轮（轮毂+轮胎）
+    for (final wx in [-5.5, -3.4, 0.2, 1.45]) {
+      canvas.drawCircle(p(Pt(wx, 0.52)), 0.52 * sc, Paint()..color = Colors.black87);
+      canvas.drawCircle(p(Pt(wx, 0.52)), 0.30 * sc, Paint()..color = Colors.grey.shade300);
+      canvas.drawCircle(p(Pt(wx, 0.52)), 0.12 * sc, Paint()..color = Colors.grey.shade700);
     }
   }
 
