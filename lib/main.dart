@@ -481,7 +481,6 @@ class CraneHomePage extends StatefulWidget {
 }
 
 class _CraneHomePageState extends State<CraneHomePage> {
-  int tonnage = 12;
   double boomLen = 22.6; // 主臂长度（m，默认取 JPC120G 表一列）
   double boomAngle = 65; // 主臂角度（°）
   double pivotDist = 0; // 绞轴距离（m，距回转中心）
@@ -492,9 +491,11 @@ class _CraneHomePageState extends State<CraneHomePage> {
   bool showCoord = true, showTrack = true, showAngle = true;
   bool showDims = true, showSpacing = true;
 
-  LoadChart get chart => chartFor(tonnage);
-  double get minBoom => chart.booms.first;
-  double get maxBoom => chart.booms.last;
+  // 不定吨位：臂长自由拉动（10~90m），只按工况推荐吨位
+  double get minBoom => 10;
+  double get maxBoom => 90;
+  int? get recTonnage => recommendedTonnage(
+      load: loadWeight, radius: workRadius, boom: boomLen);
 
   Pt get pivot => Pt(pivotDist, pivotHeight);
   Pt get boomTip {
@@ -529,8 +530,15 @@ class _CraneHomePageState extends State<CraneHomePage> {
   // 障碍物关闭时显示一段：吊车（0）→ 吊物（hookPoint.x），
   // 数值即工作半径。
 
-  double? get rated =>
-      lookupChart(chart, radius: workRadius, boom: boomLen);
+  /// 额定：按推荐吨位那档表查（臂长不够长时按推荐逻辑加长）
+  double? get rated {
+    final t = recTonnage;
+    if (t == null) return null;
+    final c = chartFor(t);
+    var b = math.max(boomLen, math.max(workRadius + 2, c.booms.first));
+    b = math.min(b, c.booms.last);
+    return lookupChart(c, radius: math.max(3.0, workRadius), boom: b);
+  }
 
   void _setBoom(double len, double angle) {
     setState(() {
@@ -563,8 +571,7 @@ class _CraneHomePageState extends State<CraneHomePage> {
     } else if (r == null) {
       verdict = '不能这样吊';
       verdictColor = Colors.red;
-      advice = '厂家表无此工况（${chart.model}，半径 ${fmt(workRadius)} m / 臂长 ${fmt(boomLen)} m），不能外推。减小半径或换臂长再试。'
-          '${tonnage == 12 ? '注意：12 吨表为半伸支腿、正侧方/正后方，无前方数值。' : ''}';
+      advice = '这个半径/臂长下 300 吨级也吊不了（半径 ${fmt(workRadius)} m / 臂长 ${fmt(boomLen)} m / 吊物 ${fmt(loadWeight)} t），减小半径或减轻吊物再试。';
     } else if (loadWeight > r) {
       verdict = '不能这样吊';
       verdictColor = Colors.red;
@@ -578,8 +585,7 @@ class _CraneHomePageState extends State<CraneHomePage> {
     } else {
       verdict = '可以吊';
       verdictColor = Colors.green;
-      advice = '在额定范围内，仍须核对本车厂家表与力矩限制器。'
-          '${tonnage == 12 ? '12 吨按 JPC120G 半伸支腿 4.4m、正侧方/正后方表算。' : ''}';
+      advice = '推荐 ${recTonnage ?? '—'} 吨级，在额定范围内，仍须核对本车厂家表与力矩限制器。';
     }
 
     return Scaffold(
@@ -613,39 +619,6 @@ class _CraneHomePageState extends State<CraneHomePage> {
               (v) => setState(() => loadWeight = v.clamp(0.1, 300))),
           _obstacleControls(obstacle),
           const SizedBox(height: 4),
-          const SizedBox(height: 12),
-          // 吨位选择（下拉列表）
-          Row(
-            children: [
-              const Text('吨位', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.black26),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: DropdownButton<int>(
-                    value: tonnage,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      for (final t in [12, 25, 50, 80, 100, 130, 200, 300])
-                        DropdownMenuItem(value: t, child: Text('$t 吨')),
-                    ],
-                    onChanged: (t) {
-                      if (t == null) return;
-                      setState(() {
-                        tonnage = t;
-                        boomLen = boomLen.clamp(minBoom, maxBoom);
-                      });
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
           const SizedBox(height: 12),
           // 结果仪表盘（紧跟吨位选择）：负载率条 + 3×2 数值卡
           _buildDashboard(
