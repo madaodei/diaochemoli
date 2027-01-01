@@ -1071,12 +1071,6 @@ class CranePainter extends CustomPainter {
           Paint()
             ..color = Colors.blueGrey.shade600
             ..style = PaintingStyle.stroke);
-      if (showDims) {
-        _text(canvas, '高 ${o.height.toStringAsFixed(1)}m',
-            p(Pt(o.distance, o.height)) + const Offset(2, -14), 10);
-        _text(canvas, '距 ${o.distance.toStringAsFixed(1)}m',
-            p(Pt(o.distance, 0)) + const Offset(2, -14), 10);
-      }
       if (showSpacing) {
         // 障碍物中心线（虚线）+ 中心坐标标记
         final centerPaint = Paint()
@@ -1086,12 +1080,6 @@ class CranePainter extends CustomPainter {
           canvas.drawLine(p(Pt(o.centerX, y)),
               p(Pt(o.centerX, math.min(y + 0.5, o.height))), centerPaint);
         }
-        _text(
-            canvas,
-            '中心 ${o.centerX.toStringAsFixed(1)}',
-            p(Pt(o.centerX, o.height)) + const Offset(-22, -28),
-            10,
-            color: Colors.purple.shade700);
       }
     }
 
